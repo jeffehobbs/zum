@@ -1,0 +1,165 @@
+/*
+ * ZUM - headless engine tests. Run: node dev/logic-test.js
+ */
+'use strict';
+const ZumaEngine = require('../engine.js');
+
+let passed = 0, failed = 0;
+function ok(cond, msg) {
+  if (cond) { passed++; }
+  else { failed++; console.error('FAIL:', msg); }
+}
+
+// --- level configs ---
+for (let lv = 1; lv <= 12; lv++) {
+  const cfg = ZumaEngine.levelConfig(lv);
+  ok(cfg.colors >= 4 && cfg.colors <= 6, `level ${lv} colors in range`);
+  ok(cfg.marbles >= 38 && cfg.marbles <= 70, `level ${lv} marble count in range`);
+  ok(cfg.speed > 0, `level ${lv} speed positive`);
+  ok(ZumaEngine.LAYOUT_NAMES.includes(cfg.layout), `level ${lv} layout known`);
+}
+
+// --- construction / chain generation ---
+const e = new ZumaEngine({ seed: 12345 });
+ok(e.state === 'playing', 'starts playing');
+ok(e.marbles.length === e.cfg.marbles, 'chain has configured marble count');
+ok(e.marbles.every(m => m.color >= 0 && m.color < e.cfg.colors), 'colors within palette');
+ok(e.path.length > 1500, 'path is long enough');
+const head = e.marbles[e.marbles.length - 1];
+ok(head.dist > 0, 'head marble is on the path');
+// marbles ordered tail->head by dist, spaced by at least MARBLE_D
+let ordered = true;
+for (let i = 1; i < e.marbles.length; i++) {
+  if (e.marbles[i].dist < e.marbles[i - 1].dist) ordered = false;
+}
+ok(ordered, 'marbles ordered along path');
+
+// --- pickColor never returns a dead color ---
+let pickOk = true;
+for (let i = 0; i < 50; i++) {
+  const c = e.pickColor();
+  if (!e.marbles.some(m => m.color === c)) pickOk = false;
+}
+ok(pickOk, 'pickColor returns colors present on the board');
+
+// --- firing creates a projectile that flies ---
+const e2 = new ZumaEngine({ seed: 7 });
+e2.aimAt(e2.shooter.x, e2.shooter.y - 200); // aim up
+ok(e2.fire(), 'fire succeeds');
+ok(e2.projectiles.length === 1, 'projectile created');
+ok(!e2.fire(), 'cooldown blocks immediate second shot');
+const py0 = e2.projectiles[0].y;
+e2.update(0.05);
+ok(e2.projectiles[0].y < py0, 'projectile moves toward aim');
+
+// --- shot sticks into the chain ---
+const e3 = new ZumaEngine({ seed: 99 });
+// aim straight at the head marble and fire repeatedly until something sticks
+let stuck = false;
+for (let attempt = 0; attempt < 40 && !stuck; attempt++) {
+  const headM = e3.marbles[e3.marbles.length - 1];
+  const hp = e3.path.pointAt(headM.dist);
+  e3.aimAt(hp.x, hp.y);
+  e3.cooldown = 0;
+  e3.projectiles.length = 0;
+  e3.fire();
+  for (let f = 0; f < 60 && e3.projectiles.length; f++) e3.update(1 / 60);
+  if (e3.stats.hits > 0) stuck = true;
+}
+ok(stuck, 'a shot aimed at the chain sticks');
+
+// --- matching: 3 in a row pops ---
+const e4 = new ZumaEngine({ seed: 5 });
+e4.marbles = [
+  { color: 0, dist: 300 }, { color: 1, dist: 330 },
+  { color: 2, dist: 360 }, { color: 2, dist: 390 },
+  { color: 0, dist: 420 }
+];
+const mid = e4.path.pointAt(375);
+e4.insertMarble({ x: mid.x, y: mid.y, color: 2 }, 2);
+ok(e4.marbles.length === 3, 'run of 3 removed (5+1-3=3 left), got ' + e4.marbles.length);
+ok(e4.score >= 90, 'match scored at least 90, got ' + e4.score);
+
+// --- cascade: closing the gap forms a new run -> combo x2 ---
+const e5 = new ZumaEngine({ seed: 5 });
+e5.marbles = [
+  { color: 0, dist: 240 }, { color: 1, dist: 270 }, { color: 1, dist: 300 },
+  { color: 2, dist: 330 }, { color: 2, dist: 360 },
+  { color: 1, dist: 390 }, { color: 1, dist: 420 }, { color: 0, dist: 450 }
+];
+const mid5 = e5.path.pointAt(345);
+e5.insertMarble({ x: mid5.x, y: mid5.y, color: 2 }, 3);
+// expected: 2-run pops (3 marbles, combo 1 = 90), then 1-run of 4 pops (combo 2 = 240)
+ok(e5.marbles.length === 2, 'cascade leaves only the two 0s, got ' + e5.marbles.length);
+ok(e5.score === 90 + 240, 'cascade scored 90 + 240, got ' + e5.score);
+ok(e5.stats.bestCombo === 2, 'best combo recorded as 2');
+
+// --- clearing the board wins the level ---
+const e6 = new ZumaEngine({ seed: 5 });
+e6.marbles = [
+  { color: 0, dist: 300 }, { color: 0, dist: 330 }
+];
+const mid6 = e6.path.pointAt(315);
+e6.insertMarble({ x: mid6.x, y: mid6.y, color: 0 }, 1);
+ok(e6.state === 'clear', 'board cleared -> state clear');
+ok(e6.score === 90 + 600, 'clear bonus applied, got ' + e6.score);
+const clearEv = e6.drainEvents().find(ev => ev.type === 'clear');
+ok(!!clearEv && clearEv.bonus === 500 + e6.level * 100, 'clear event carries bonus');
+
+// --- chain reaching the hole ends the game ---
+const e7 = new ZumaEngine({ seed: 5 });
+e7.marbles.forEach((m, i) => { m.dist = e7.path.length - 40 - (e7.marbles.length - 1 - i) * 30; });
+for (let f = 0; f < 200 && e7.state === 'playing'; f++) e7.update(1 / 30);
+ok(e7.state === 'over', 'head reaching the hole -> game over');
+ok(e7.drainEvents().some(ev => ev.type === 'over'), 'over event emitted');
+
+// --- no firing / swapping after game over ---
+e7.cooldown = 0;
+ok(!e7.fire(), 'cannot fire after game over');
+ok(!e7.swap(), 'cannot swap after game over');
+
+// --- next level advances ---
+const e8 = new ZumaEngine({ seed: 5 });
+const lv1 = e8.level;
+e8.score = 500;
+e8.nextLevel();
+ok(e8.level === lv1 + 1, 'nextLevel increments');
+ok(e8.state === 'playing' && e8.marbles.length > 0, 'new level resets board');
+ok(e8.score === 500, 'score carries across levels');
+
+// --- all four layouts build valid paths ---
+for (const name of ZumaEngine.LAYOUT_NAMES) {
+  const lv = ZumaEngine.LAYOUT_NAMES.indexOf(name) + 1;
+  const el = new ZumaEngine({ seed: 3 });
+  el.start(lv);
+  ok(el.cfg.layout === name, `layout ${name} selected at level ${lv}`);
+  ok(el.path.length > 1000, `${name} path has length`);
+  const p0 = el.path.pointAt(0), p1 = el.path.pointAt(el.path.length);
+  ok(isFinite(p0.x) && isFinite(p0.y) && isFinite(p1.x) && isFinite(p1.y), `${name} path endpoints finite`);
+  // every marble position finite and on the board
+  let inBounds = true;
+  for (const m of el.marbles) {
+    const p = el.path.pointAt(m.dist);
+    if (p.x < -40 || p.x > 520 || p.y < -40 || p.y > 840) inBounds = false;
+  }
+  ok(inBounds, `${name} marbles stay on the board`);
+}
+
+// --- simulation smoke: 60s of play with random shots never throws ---
+const e9 = new ZumaEngine({ seed: 2024 });
+let threw = false;
+try {
+  for (let f = 0; f < 3600 && e9.state === 'playing'; f++) {
+    if (f % 30 === 0) {
+      e9.aimAt(Math.random() * 480, Math.random() * 800);
+      e9.fire();
+      if (Math.random() < 0.2) e9.swap();
+    }
+    e9.update(1 / 60);
+    e9.drainEvents();
+  }
+} catch (err) { threw = true; console.error(err); }
+ok(!threw, '60s random-play simulation runs without throwing');
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

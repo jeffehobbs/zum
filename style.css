@@ -1,0 +1,347 @@
+:root {
+  --bg0: #02110d;
+  --bg1: #03211b;
+  --panel: #0a2f26;
+  --panel-edge: #14503f;
+  --gold: #ffd60a;
+  --gold-deep: #ff9500;
+  --teal: #32d7ff;
+  --green: #4dffa6;
+  --pink: #ff4d6d;
+  --text: #f0fff8;
+  --dim: #8fc7b2;
+  --mono: "Press Start 2P", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg0);
+}
+
+body {
+  font-family: var(--mono);
+  color: var(--text);
+  background:
+    radial-gradient(120% 90% at 50% -10%, #0a3d2f 0%, transparent 55%),
+    radial-gradient(140% 120% at 50% 120%, #06342a 0%, transparent 60%),
+    var(--bg0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.frame {
+  position: relative;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100vw;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
+  gap: 8px;
+}
+
+.hud {
+  display: flex;
+  flex-wrap: nowrap;   /* one row, never wraps: #stage must never move */
+  justify-content: space-between;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.hud-item {
+  flex: 1 1 auto;
+  min-width: 0;       /* shrink instead of growing the HUD row */
+  overflow: hidden;   /* clip overflowing content rather than push #stage */
+  background: linear-gradient(180deg, #0d3a2e 0%, #07271f 100%);
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+  padding: 5px 6px 5px 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.hud-label {
+  display: block;
+  font-size: 7px;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+  margin-bottom: 3px;
+}
+
+.hud-value {
+  display: block;
+  font-size: 13px;
+  line-height: 1.1;
+  color: var(--text);
+  text-shadow: 0 0 8px rgba(90, 255, 190, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-value.chain { color: var(--gold); text-shadow: 0 0 10px rgba(255, 214, 10, 0.7); }
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #04241c 0%, #02110d 100%);
+  border: 2px solid #14503f;
+  box-shadow:
+    0 0 0 2px #04241c,
+    0 0 28px rgba(20, 120, 90, 0.35),
+    inset 0 0 42px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  touch-action: none;
+}
+
+canvas {
+  display: block;
+  border-radius: 10px;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(90% 70% at 50% 40%, rgba(4, 32, 24, 0.88) 0%, rgba(1, 10, 8, 0.95) 100%);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  padding: 14px;
+  text-align: center;
+}
+
+.overlay.hidden { display: none; }
+
+.overlay-inner { max-width: 340px; }
+
+.game-title {
+  font-size: 46px;
+  line-height: 1.05;
+  color: var(--gold);
+  margin: 0 0 8px;
+  text-shadow:
+    0 0 12px var(--gold-deep),
+    0 0 30px #ff3b30,
+    4px 4px 0 #0a3d2f;
+  letter-spacing: 0.06em;
+  animation: title-glow 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes title-glow {
+  from { text-shadow: 0 0 10px var(--gold-deep), 0 0 26px #ff3b30, 4px 4px 0 #0a3d2f; }
+  to { text-shadow: 0 0 18px #ffe45c, 0 0 44px #ff5a30, 4px 4px 0 #0a3d2f; }
+}
+
+.tagline {
+  color: var(--teal);
+  font-size: 9px;
+  letter-spacing: 0.28em;
+  margin: 0 0 18px;
+  text-shadow: 0 0 10px rgba(50, 215, 255, 0.7);
+}
+
+.how {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.how li {
+  font-size: 9px;
+  line-height: 1.7;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+.how b { color: var(--gold); }
+.how .o { color: var(--gold); }
+.how .r { color: var(--pink); }
+.how .g { color: var(--teal); }
+
+.big-btn {
+  font-family: var(--mono);
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  color: #052a12;
+  background: linear-gradient(180deg, #ffe45c 0%, #ff9500 100%);
+  border: none;
+  border-radius: 10px;
+  padding: 16px 26px;
+  cursor: pointer;
+  box-shadow:
+    0 4px 0 #a35a06,
+    0 0 22px rgba(255, 149, 0, 0.5);
+  transition: transform 0.06s ease, box-shadow 0.06s ease;
+}
+
+.big-btn:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 #a35a06,
+    0 0 14px rgba(255, 149, 0, 0.5);
+}
+
+.fine-print { color: var(--dim); font-size: 7px; line-height: 1.8; margin: 14px 0 0; }
+
+/* Splash reveal: the instructions + INSERT COIN button start hidden (folded
+   up, transparent, non-interactive) and fade in the first time the user taps
+   the splash. The hint pulses until then. */
+.reveal {
+  max-height: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px);
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-height 0.45s ease, opacity 0.45s ease, transform 0.45s ease, visibility 0s 0.45s;
+}
+.reveal.show {
+  max-height: 460px;
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition: max-height 0.45s ease, opacity 0.45s ease 0.06s, transform 0.45s ease, visibility 0s;
+}
+
+.reveal-hint {
+  position: absolute;
+  bottom: 7%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  pointer-events: none;
+  color: var(--teal);
+  font-size: 9px;
+  letter-spacing: 0.3em;
+  text-shadow: 0 0 12px rgba(50, 215, 255, 0.8);
+  animation: hint-pulse 1.5s ease-in-out infinite;
+  transition: opacity 0.35s ease, visibility 0s 0.35s;
+}
+.reveal-hint.hidden { opacity: 0; visibility: hidden; }
+
+@keyframes hint-pulse {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.overlay-title-clear {
+  font-size: 22px;
+  line-height: 1.4;
+  color: var(--green);
+  text-shadow: 0 0 14px rgba(77, 255, 166, 0.8), 3px 3px 0 #0b3d23;
+  margin: 0 0 14px;
+}
+
+.overlay-title-over {
+  font-size: 22px;
+  line-height: 1.4;
+  color: var(--pink);
+  text-shadow: 0 0 14px rgba(255, 77, 109, 0.8), 3px 3px 0 #3d0b18;
+  margin: 0 0 14px;
+}
+
+#overlay-pause {
+  z-index: 12;   /* above the splash/clear/over overlays */
+  pointer-events: auto;   /* swallow clicks/drags while paused */
+  background:
+    radial-gradient(90% 70% at 50% 45%, rgba(6, 34, 27, 0.92) 0%, rgba(2, 12, 10, 0.96) 100%);
+}
+
+.pause-title {
+  font-size: 26px;
+  line-height: 1.4;
+  letter-spacing: 0.24em;
+  color: #8ce9ff;
+  text-shadow: 0 0 16px rgba(50, 215, 255, 0.85), 3px 3px 0 #0b2436;
+  margin: 0 0 12px;
+  animation: pause-pulse 1.8s ease-in-out infinite alternate;
+}
+
+.pause-hint {
+  font-size: 8px;
+  line-height: 1.9;
+  letter-spacing: 0.14em;
+  color: rgba(190, 240, 225, 0.74);
+  text-shadow: 0 0 8px rgba(50, 215, 255, 0.5);
+  margin: 0;
+}
+
+@keyframes pause-pulse {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
+}
+
+.stats { font-size: 10px; line-height: 2; color: var(--text); margin: 0 0 18px; }
+.stats b { color: var(--gold); }
+
+.bar {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bar button {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+  background: linear-gradient(180deg, #0d3a2e 0%, #07271f 100%);
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+  padding: 10px 12px;
+  flex: 1 1 0;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bar button:hover, .bar button:focus-visible {
+  color: var(--text);
+  border-color: #1d6b52;
+  box-shadow: 0 0 12px rgba(30, 160, 110, 0.35);
+  outline: none;
+}
+
+.bar button:active { transform: translateY(1px); }
+
+@media (max-width: 380px) {
+  .game-title { font-size: 38px; }
+  .hud-value { font-size: 11px; }
+  .how li { font-size: 8px; }
+}
+
+@media (max-height: 620px) {
+  .how { display: none; }
+  .overlay-inner { max-width: 320px; }
+  .fine-print { display: none; }
+  .game-title { font-size: 34px; }
+}
