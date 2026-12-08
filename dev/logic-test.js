@@ -177,13 +177,41 @@ for (const name of ZumaEngine.LAYOUT_NAMES) {
   ok(el.path.length > 1000, `${name} path has length`);
   const p0 = el.path.pointAt(0), p1 = el.path.pointAt(el.path.length);
   ok(isFinite(p0.x) && isFinite(p0.y) && isFinite(p1.x) && isFinite(p1.y), `${name} path endpoints finite`);
-  // every marble position finite and on the board
-  let inBounds = true;
-  for (const m of el.marbles) {
+  // every marble position finite; off-board marbles may only be the
+  // contiguous entry prefix (the off-screen entrance leg at dist 0), so
+  // once a marble is on the board no later marble may be off the board
+  let finite = true, prefixOk = true, seenOn = false;
+  const sorted = el.marbles.slice().sort((a, b) => a.dist - b.dist);
+  for (const m of sorted) {
     const p = el.path.pointAt(m.dist);
-    if (p.x < -40 || p.x > 520 || p.y < -40 || p.y > 840) inBounds = false;
+    if (!isFinite(p.x) || !isFinite(p.y)) finite = false;
+    const off = p.x < -40 || p.x > 520 || p.y < -40 || p.y > 840;
+    if (off && seenOn) prefixOk = false;
+    if (!off) seenOn = true;
   }
-  ok(inBounds, `${name} marbles stay on the board`);
+  ok(finite, `${name} marble positions finite`);
+  ok(prefixOk, `${name} off-board marbles are only the entry prefix`);
+}
+
+// --- level-start runway: head must not spawn on top of the hole ---
+for (let lv = 1; lv <= 12; lv++) {
+  const er = new ZumaEngine({ seed: 11 });
+  er.start(lv);
+  const headDist = (er.marbles.length - 1) * 30;
+  const gap = er.path.length - headDist;
+  const runway = gap / er.cfg.speed;
+  ok(gap > 0, `level ${lv}: chain head starts before the hole (gap ${Math.round(gap)}px)`);
+  ok(runway >= 12, `level ${lv}: runway >= 12s (was ${runway.toFixed(1)}s)`);
+  // the head of the chain must be visible on the board at level start
+  const head = er.path.pointAt(headDist);
+  ok(head.x >= 0 && head.x <= 480 && head.y >= 0 && head.y <= 800,
+    `level ${lv}: chain head is on the board at start`);
+}
+{
+  const e2 = new ZumaEngine({ seed: 11 });
+  e2.start(2);
+  const runway2 = (e2.path.length - (e2.marbles.length - 1) * 30) / e2.cfg.speed;
+  ok(runway2 >= 40, `level 2 (serpent) has a generous opening runway (${runway2.toFixed(1)}s)`);
 }
 
 // --- simulation smoke: 60s of play with random shots never throws ---

@@ -164,21 +164,34 @@
 
   // -------------------------------------------------------------- layouts ---
   // Each layout: dense (or control) points, shooter position, theme index.
+  // Every track begins with an off-screen entry leg whose length scales with
+  // the level's chain (see ENTRY_LEAD below): the tail of the chain waits
+  // beyond the canvas edge and slides in as the level progresses, like the
+  // entrance tunnels in the real Zuma. This keeps the head a fair distance
+  // from the hole at level start no matter how many marbles spawn, while a
+  // fixed lead of chain stays visible on the board immediately.
+  var ENTRY_LEAD = 350; // px of chain visible on-board at level start
+  var ENTRY_MIN = 500;  // never shorter than a proper entrance tunnel
+
   var LAYOUTS = {
-    spiral: function () {
+    spiral: function (entryLen) {
       return {
         theme: 0,
         centerHole: true,
         shooter: { x: 240, y: 396 },
-        points: spiralPoints(240, 396, 214, 92, 2.5, -Math.PI / 2, 1)
+        // entry: straight in from the left, tangent to the spiral top
+        points: [{ x: 240 - entryLen, y: 182 }].concat(
+          spiralPoints(240, 396, 214, 92, 2.5, -Math.PI / 2, 1))
       };
     },
-    serpent: function () {
+    serpent: function (entryLen) {
       return {
         theme: 1,
         centerHole: false,
         shooter: { x: 240, y: 736 },
         points: sampleSpline([
+          // entry: collinear with the first leg, back off the left edge
+          { x: 46 - 0.9867 * entryLen, y: 140 + 0.1628 * entryLen },
           { x: 46, y: 140 }, { x: 240, y: 108 }, { x: 434, y: 140 },
           { x: 434, y: 292 }, { x: 240, y: 322 }, { x: 46, y: 352 },
           { x: 46, y: 502 }, { x: 240, y: 532 }, { x: 434, y: 562 },
@@ -186,20 +199,24 @@
         ], 24)
       };
     },
-    coil: function () {
+    coil: function (entryLen) {
       return {
         theme: 2,
         centerHole: true,
         shooter: { x: 240, y: 396 },
-        points: spiralPoints(240, 396, 208, 96, 1.6, Math.PI / 2, -1)
+        // entry: straight in from the left, tangent to the coil bottom
+        points: [{ x: 240 - entryLen, y: 604 }].concat(
+          spiralPoints(240, 396, 208, 96, 1.6, Math.PI / 2, -1))
       };
     },
-    zigzag: function () {
+    zigzag: function (entryLen) {
       return {
         theme: 3,
         centerHole: false,
         shooter: { x: 240, y: 736 },
         points: sampleSpline([
+          // entry: collinear with the first leg, back off the left edge
+          { x: 40 - 0.985 * entryLen, y: 120 - 0.172 * entryLen },
           { x: 40, y: 120 }, { x: 440, y: 190 }, { x: 40, y: 282 },
           { x: 440, y: 362 }, { x: 40, y: 452 }, { x: 440, y: 532 },
           { x: 40, y: 620 }, { x: 440, y: 664 }
@@ -256,7 +273,11 @@
     var cfg = levelConfig(level || 1);
     this.level = cfg.level;
     this.cfg = cfg;
-    var layout = LAYOUTS[cfg.layout]();
+    var layoutDef = LAYOUTS[cfg.layout];
+    // Entrance tunnel length scales with the chain so a fixed lead of it is
+    // visible on the board at level start while the tail waits off-screen.
+    var entryLen = Math.max(ENTRY_MIN, (cfg.marbles - 1) * MARBLE_D - ENTRY_LEAD);
+    var layout = layoutDef(entryLen);
     this.path = buildPath(layout.points);
     this.shooter = { x: layout.shooter.x, y: layout.shooter.y, angle: -Math.PI / 2 };
     this.hole = this.path.pointAt(this.path.length);
