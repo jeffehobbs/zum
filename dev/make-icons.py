@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Generate ZUM app icons + og-image. Run: python3 dev/make-icons.py"""
+"""Generate ZUM app icons + og-image. Run: python3 dev/make-icons.py
+
+DEPRECATED: the shipped icons and og:image now come from hand-picked art
+(icon.jpeg and splash.jpeg in the repo root). The icon PNGs are simple
+LANCZOS resizes of icon.jpeg (the maskable variant pastes 410px of art
+centered on a 512px #02110d canvas for the safe zone), and splash.jpeg is
+used directly as og:image / twitter:image. This script draws the original
+procedural icons and is kept for reference only.
+"""
 
 import math
 import os
