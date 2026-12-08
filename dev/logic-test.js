@@ -68,6 +68,47 @@ for (let attempt = 0; attempt < 40 && !stuck; attempt++) {
 }
 ok(stuck, 'a shot aimed at the chain sticks');
 
+// --- regression: a stuck marble lands next to the marble it hit ---
+// On the spiral, adjacent laps are ~49px apart, so projecting a hit point
+// onto the whole path can land on a *different* lap — the marble would look
+// like it stopped on empty track without touching anything. Insertion must
+// stay local to the hit marble.
+const eStick = new ZumaEngine({ seed: 4242 });
+const hitDist = eStick.path.length * 0.5;
+eStick.marbles = [{ color: 0, dist: hitDist }];
+const hp8 = eStick.path.pointAt(hitDist);
+// a point 26px toward the spiral center: still a legal hit (hit radius
+// 27.6px) but closer to the next lap inward than to the marble's own lap
+const in8x = 240 - hp8.x, in8y = 396 - hp8.y;
+const in8l = Math.hypot(in8x, in8y);
+const q8x = hp8.x + (in8x / in8l) * 26, q8y = hp8.y + (in8y / in8l) * 26;
+const globalProj = eStick.path.project(q8x, q8y);
+ok(Math.abs(globalProj - hitDist) > 200,
+  'precondition: global projection would land ' +
+  Math.abs(globalProj - hitDist).toFixed(0) + 'px away on another lap');
+eStick.insertMarble({ x: q8x, y: q8y, color: 1 }, 0);
+const stuck8 = eStick.marbles.find(m => m.color === 1);
+ok(!!stuck8, 'shot was inserted');
+ok(stuck8 && Math.abs(stuck8.dist - hitDist) <= ZumaEngine.MARBLE_D * 2.5 + 1,
+  'stuck marble stays next to the hit marble (offset ' +
+  (stuck8 ? Math.abs(stuck8.dist - hitDist).toFixed(1) : '?') + ')');
+
+// --- a shot that hits nothing flies off and is removed ---
+// Shots only stop when they touch a marble; a miss must never stop on the
+// track.
+const eMiss = new ZumaEngine({ seed: 3 });
+eMiss.marbles = [];
+eMiss.aimAt(eMiss.shooter.x, eMiss.shooter.y - 300);
+ok(eMiss.fire(), 'fire with empty board');
+let missRemoved = false;
+for (let f = 0; f < 120 && eMiss.projectiles.length; f++) {
+  eMiss.update(1 / 60);
+  if (!eMiss.projectiles.length) missRemoved = true;
+}
+ok(missRemoved, 'missed shot leaves the board instead of sticking to the track');
+ok(eMiss.marbles.length === 0, 'nothing inserted when nothing was hit');
+ok(!eMiss.drainEvents().some(ev => ev.type === 'stick'), 'no stick event on a miss');
+
 // --- matching: 3 in a row pops ---
 const e4 = new ZumaEngine({ seed: 5 });
 e4.marbles = [

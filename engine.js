@@ -131,7 +131,35 @@
       return best;
     }
 
-    return { points: points, length: length, pointAt: pointAt, project: project };
+    // Like project(), but only searches arc lengths within [center-range,
+    // center+range]. Shots must stick next to the marble they hit: on
+    // layouts where the path runs close to itself (spiral loops ~49px
+    // apart) a global projection can snap the new marble onto a *different*
+    // lap of the track, making it look like the shot stopped on empty track
+    // without touching anything.
+    function projectNear(x, y, center, range) {
+      var loD = center - range; if (loD < 0) loD = 0;
+      var hiD = center + range; if (hiD > length) hiD = length;
+      var best = center, bestD2 = Infinity;
+      for (var i = 0; i < points.length - 1; i++) {
+        if (cum[i + 1] < loD || cum[i] > hiD) continue;
+        var ax = points[i].x, ay = points[i].y;
+        var bx = points[i + 1].x, by = points[i + 1].y;
+        var dx = bx - ax, dy = by - ay;
+        var len2 = dx * dx + dy * dy || 1;
+        var t = ((x - ax) * dx + (y - ay) * dy) / len2;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        var px = ax + dx * t, py = ay + dy * t;
+        var d2 = (x - px) * (x - px) + (y - py) * (y - py);
+        if (d2 < bestD2) { bestD2 = d2; best = cum[i] + Math.sqrt(len2) * t; }
+      }
+      return best;
+    }
+
+    return {
+      points: points, length: length,
+      pointAt: pointAt, project: project, projectNear: projectNear
+    };
   }
 
   // -------------------------------------------------------------- layouts ---
@@ -348,7 +376,10 @@
   // Stick a projectile into the chain at its path position and resolve.
   ZumaEngine.prototype.insertMarble = function (pr, hitIdx) {
     var arr = this.marbles;
-    var proj = this.path.project(pr.x, pr.y);
+    // Stick next to the marble that was hit: search only a local window of
+    // arc length around it, never a different lap of a self-approaching
+    // path (see projectNear above).
+    var proj = this.path.projectNear(pr.x, pr.y, arr[hitIdx].dist, MARBLE_D * 2.5);
     if (proj < 0) proj = 0;
     if (proj > this.path.length) proj = this.path.length;
     var idx = 0;
