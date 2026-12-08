@@ -341,5 +341,42 @@ try {
 } catch (err) { threw = true; console.error(err); }
 ok(!threw, '60s random-play simulation runs without throwing');
 
+// --- danger: the music-tension field ramps as the head nears the hole ---
+{
+  const ed = new ZumaEngine({ seed: 31 });
+  ed.start(1);
+  ok(ed.danger === 0, 'danger starts at 0 on a fresh level');
+  const L = ed.path.length;
+  const step = ed.cfg.speed / 60;
+  ed.marbles = [{ color: 0, dist: L - 400, pl: 0, rb: 0 }];
+  ed.update(1 / 60);
+  const expectMid = Math.max(0, Math.min(1, 1 - (L - (L - 400 + step)) / 700));
+  ok(Math.abs(ed.danger - expectMid) < 0.001,
+    `danger tracks head proximity (${ed.danger.toFixed(3)} expected ${expectMid.toFixed(3)})`);
+  ok(ed.danger > 0.3 && ed.danger < 0.7, 'mid-track danger is partial');
+  ed.marbles = [{ color: 0, dist: L - 60, pl: 0, rb: 0 }];
+  ed.update(1 / 60);
+  ok(ed.danger > 0.9, 'danger nears 1 right at the hole');
+  ed.marbles = [{ color: 0, dist: 100, pl: 0, rb: 0 }];
+  ed.update(1 / 60);
+  ok(ed.danger === 0, 'danger is 0 when the head is far from the hole');
+}
+
+// --- audio: danger maps onto the tempo ---
+{
+  const ZumaAudio = require('../audio.js');
+  const au = new ZumaAudio();
+  au.setDanger(0);
+  ok(au._tempo === 100, 'tempo at mellow base when calm');
+  au.setDanger(0.5);
+  ok(au._tempo === 125, 'tempo halfway at half danger');
+  au.setDanger(1);
+  ok(au._tempo === 150, 'tempo maxes out at full danger');
+  au.setDanger(4);
+  ok(au._tempo === 150, 'danger clamps above 1');
+  au.setDanger(-3);
+  ok(au._tempo === 100, 'danger clamps below 0');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

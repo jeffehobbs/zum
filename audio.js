@@ -3,7 +3,8 @@
  * UMD: browser global ZumaAudio / Node module.
  *
  * Everything is generated: marble pops, chain-reaction fanfares, the
- * shooter, plus a mellow 100 BPM loop for gameplay. The AudioContext
+ * shooter, plus a mellow loop for gameplay that quickens as the lead orb
+ * closes on the hole (setDanger drives the tempo). The AudioContext
  * is created lazily on the first user gesture (unlock()).
  */
 (function (root, factory) {
@@ -25,6 +26,7 @@
     this._step = 0;
     this._nextTime = 0;
     this._tempo = 100;
+    this._baseTempo = 100;
   }
 
   ZumaAudio.prototype.unlock = function () {
@@ -235,6 +237,13 @@
   };
 
   ZumaAudio.prototype.setTempo = function (bpm) { this._tempo = bpm; };
+
+  // Danger (0..1, from the engine's head-vs-hole tension) lifts the tempo
+  // from the mellow base up to a hurried pulse: 100 -> 150 BPM.
+  ZumaAudio.prototype.setDanger = function (d) {
+    d = Math.max(0, Math.min(1, d || 0));
+    this._tempo = this._baseTempo + 50 * d;
+  };
 
   return ZumaAudio;
 });

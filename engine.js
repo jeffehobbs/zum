@@ -36,6 +36,10 @@
   var RECOIL_V = 130;     // px/s backward speed handed to the front segment
   var RECOIL_DECAY = 600; // ease-out: recoil speed bleeds off at this rate           // arc-length slack for "marbles touching"
   var CATCH_UP = 140;            // px/s extra speed closing a gap ahead
+  // Tension field for the music: `danger` ramps 0 -> 1 over the last
+  // DANGER_RANGE px of track as the head closes on the hole; audio maps it
+  // to tempo so the loop quickens when the chain is nearly home.
+  var DANGER_RANGE = 700;        // px of track over which danger ramps up
 
   // Bright arcade palette, ordered so early levels use the most distinct hues.
   var COLORS = [
@@ -314,6 +318,7 @@
     this.state = 'playing'; // 'playing' | 'clear' | 'over'
     this.combo = 0;
     this.chainReaction = 0; // combo level of the in-progress chain reaction
+    this.danger = 0;        // 0..1 tension for the music (head vs hole)
     this.queue = { current: this.pickColor(), next: this.pickColor() };
     this.stats = { shots: 0, hits: 0, matches: 0, bestCombo: 0 };
     this.time = 0;
@@ -402,6 +407,12 @@
           closed.push(m[i], m[i + 1]);
         }
       }
+    }
+
+    // Tension for the music: how close the head of the chain is to the hole.
+    if (m.length) {
+      var remaining = this.path.length - m[m.length - 1].dist;
+      this.danger = Math.max(0, Math.min(1, 1 - remaining / DANGER_RANGE));
     }
 
     // Visual pushback from recent insertions settles toward zero, and any

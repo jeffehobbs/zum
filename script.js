@@ -795,6 +795,9 @@
     if (screen === 'playing') {
       engine.update(dt);
       handleEvents();
+      audio.setDanger(engine.danger); // music quickens near the hole
+    } else {
+      audio.setDanger(0);
     }
     updateFx(dt);
     updateHud(dt);

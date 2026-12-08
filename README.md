@@ -27,6 +27,10 @@ the same shape as [peg](https://github.com/jeffehobbs/peg) and
 - Clearing the board pays a level bonus plus a **distance bonus**: the
   farther the last orb you pop sits from the hole, the bigger the payout —
   half the remaining track distance, just like the original Zuma.
+- The soundtrack has tension: the engine reports how close the lead orb is
+  to the hole (a 0–1 danger value over the last 700px of track) and the
+  music loop lifts from its mellow 100 BPM base up to a hurried 150 BPM as
+  the chain closes in.
 - Let the head of the chain reach the hole and it's game over.
 
 ## Features
