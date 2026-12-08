@@ -3,7 +3,7 @@
  * UMD: browser global ZumaAudio / Node module.
  *
  * Everything is generated: marble pops, chain-reaction fanfares, the
- * shooter, plus a 132 BPM chiptune loop for gameplay. The AudioContext
+ * shooter, plus a mellow 100 BPM loop for gameplay. The AudioContext
  * is created lazily on the first user gesture (unlock()).
  */
 (function (root, factory) {
@@ -24,7 +24,7 @@
     this._timer = null;
     this._step = 0;
     this._nextTime = 0;
-    this._tempo = 132;
+    this._tempo = 100;
   }
 
   ZumaAudio.prototype.unlock = function () {
@@ -47,14 +47,14 @@
     this.sfxGain.gain.value = 0.9;
     this.sfxGain.connect(this.master);
     this.musicGain = this.ctx.createGain();
-    this.musicGain.gain.value = this.musicOn ? 0.30 : 0;
+    this.musicGain.gain.value = this.musicOn ? 0.22 : 0;
     this.musicGain.connect(this.master);
   };
 
   ZumaAudio.prototype.setMusicOn = function (on) {
     this.musicOn = on;
     if (this.musicGain) {
-      this.musicGain.gain.setTargetAtTime(on ? 0.30 : 0, this.ctx.currentTime, 0.05);
+      this.musicGain.gain.setTargetAtTime(on ? 0.22 : 0, this.ctx.currentTime, 0.05);
     }
   };
 
@@ -174,23 +174,25 @@
     this._noise({ freq: 300, dur: 0.8, vol: 0.12, filter: 'lowpass', at: t });
   };
 
-  // --- music: 132 BPM chiptune loop ---------------------------------------
-  // 4-bar loop: Am - F - C - G, 16th-note lead + triangle bass + noise hats.
+  // --- music: 100 BPM mellow loop -----------------------------------------
+  // 4-bar loop: Am - F - C - G. Soft sine bass pulse on half notes, gentle
+  // quarter-note lead, sparse hat. (Bass rest sentinel is -40; 0 is a note.)
   var BASS = [
-    // A minor bar
-    -33, 0, -33, 0, -21, 0, -33, 0, -28, 0, -33, 0, -21, 0, -33, 0,
+    // A minor bar: root, then octave, half notes
+    -33, -40, -40, -40, -40, -40, -40, -40, -21, -40, -40, -40, -40, -40, -40, -40,
     // F major bar
-    -39, 0, -39, 0, -27, 0, -39, 0, -34, 0, -39, 0, -27, 0, -39, 0,
+    -39, -40, -40, -40, -40, -40, -40, -40, -27, -40, -40, -40, -40, -40, -40, -40,
     // C major bar
-    -36, 0, -36, 0, -24, 0, -36, 0, -31, 0, -36, 0, -24, 0, -36, 0,
+    -36, -40, -40, -40, -40, -40, -40, -40, -24, -40, -40, -40, -40, -40, -40, -40,
     // G major bar
-    -31, 0, -31, 0, -19, 0, -31, 0, -26, 0, -31, 0, -19, 0, -31, 0
+    -31, -40, -40, -40, -40, -40, -40, -40, -19, -40, -40, -40, -40, -40, -40, -40
   ];
   var LEAD = [
-    12, -1, 15, -1, 12, -1, 8, -1, 10, -1, 12, -1, 15, -1, 12, -1,
-    8, -1, 12, -1, 15, -1, 17, -1, 15, -1, 12, -1, 8, -1, 5, -1,
-    7, -1, 10, -1, 12, -1, 15, -1, 12, -1, 10, -1, 7, -1, 5, -1,
-    2, -1, 5, -1, 7, -1, 10, -1, 12, -1, 14, -1, 12, -1, 7, -1
+    // one gentle quarter-note line per chord, legato
+    12, 0, 0, 0, 15, 0, 0, 0, 10, 0, 0, 0, 8, 0, 0, 0,
+    8, 0, 0, 0, 12, 0, 0, 0, 15, 0, 0, 0, 17, 0, 0, 0,
+    7, 0, 0, 0, 10, 0, 0, 0, 12, 0, 0, 0, 15, 0, 0, 0,
+    5, 0, 0, 0, 7, 0, 0, 0, 10, 0, 0, 0, 12, 0, 0, 0
   ];
 
   ZumaAudio.prototype.startMusic = function () {
@@ -214,18 +216,18 @@
       var b = BASS[s], l = LEAD[s];
       if (b > -40) {
         this._tone({
-          freq: SEMI(b), dur: stepDur * 1.8, type: 'triangle',
-          vol: 0.5, at: t, dest: this.musicGain
+          freq: SEMI(b), dur: stepDur * 3.6, type: 'sine',
+          vol: 0.3, at: t, dest: this.musicGain
         });
       }
       if (l > 0) {
         this._tone({
-          freq: SEMI(l), dur: stepDur * 0.9, type: 'square',
-          vol: 0.16, at: t, dest: this.musicGain
+          freq: SEMI(l), dur: stepDur * 2.4, type: 'triangle',
+          vol: 0.1, at: t, dest: this.musicGain
         });
       }
-      if (s % 4 === 2) {
-        this._noise({ freq: 7000, dur: 0.03, vol: 0.05, at: t, dest: this.musicGain });
+      if (s % 8 === 4) {
+        this._noise({ freq: 7000, dur: 0.025, vol: 0.028, at: t, dest: this.musicGain });
       }
       this._nextTime += stepDur;
       this._step++;

@@ -14,21 +14,21 @@
  */
 'use strict';
 
-const CACHE_NAME = 'zum-shell-20261207g';
+const CACHE_NAME = 'zum-shell-20261207h';
 
 const SHELL = [
   './',
   './index.html',
-  './style.css?v=20261207g',
-  './engine.js?v=20261207g',
-  './audio.js?v=20261207g',
-  './script.js?v=20261207g',
-  './manifest.webmanifest?v=20261207g',
-  './icon-192.png?v=20261207g',
-  './icon-512.png?v=20261207g',
-  './icon-maskable-512.png?v=20261207g',
-  './apple-touch-icon.png?v=20261207g',
-  './favicon.png?v=20261207g'
+  './style.css?v=20261207h',
+  './engine.js?v=20261207h',
+  './audio.js?v=20261207h',
+  './script.js?v=20261207h',
+  './manifest.webmanifest?v=20261207h',
+  './icon-192.png?v=20261207h',
+  './icon-512.png?v=20261207h',
+  './icon-maskable-512.png?v=20261207h',
+  './apple-touch-icon.png?v=20261207h',
+  './favicon.png?v=20261207h'
 ];
 
 const FONT_CSS_URL = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap';
