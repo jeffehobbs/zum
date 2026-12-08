@@ -369,7 +369,9 @@
   function drawMarbles(t) {
     for (var i = 0; i < engine.marbles.length; i++) {
       var m = engine.marbles[i];
-      var p = engine.path.pointAt(m.dist);
+      // `pl` is leftover visual pushback from an insertion: draw the marble
+      // where the eye last saw it and let the engine slide it into place.
+      var p = engine.path.pointAt(m.dist + (m.pl || 0));
       var s = 1 + 0.035 * Math.sin(t * 3 + i * 1.7);
       drawMarble(m.color, p.x, p.y, s);
     }

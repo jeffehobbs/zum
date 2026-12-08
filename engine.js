@@ -24,7 +24,17 @@
   var FIRE_COOLDOWN = 0.22;      // s between shots
   var MAX_SHOTS = 2;             // max projectiles in flight
   var HIT_DIST_SQ = (MARBLE_D * 0.92) * (MARBLE_D * 0.92);
-  var GAP_EPS = 0.001;           // arc-length slack for "marbles touching"
+  var GAP_EPS = 0.001;
+  // Insertion pushback settles visually, not instantly: a pushed marble
+  // carries `pl` px of visual lag that decays back to zero (ease-out), so
+  // the tail of the chain slides into place instead of teleporting.
+  var PUSH_BASE = 60;   // px/s minimum settle speed
+  var PUSH_SLOPE = 5;   // ease-out: extra speed proportional to lag left
+  // A cleared run gives the segment ahead of the gap a short backward
+  // recoil, so the chain shudders back on a pop instead of rolling on
+  // untouched toward the hole.
+  var RECOIL_V = 130;     // px/s backward speed handed to the front segment
+  var RECOIL_DECAY = 600; // ease-out: recoil speed bleeds off at this rate           // arc-length slack for "marbles touching"
   var CATCH_UP = 140;            // px/s extra speed closing a gap ahead
 
   // Bright arcade palette, ordered so early levels use the most distinct hues.
@@ -253,7 +263,7 @@
         color = (color + 1 + Math.floor(rng() * (colorCount - 1))) % colorCount;
       }
       for (k = 0; k < runLen && chain.length < count; k++) {
-        chain.push({ color: color, dist: chain.length * MARBLE_D });
+        chain.push({ color: color, dist: chain.length * MARBLE_D, pl: 0, rb: 0 });
       }
     }
     // A single run of 3 would also sit on the board as a pre-made match;
@@ -380,10 +390,10 @@
       for (i = 0; i < m.length - 1; i++) {
         gapBefore[i] = m[i + 1].dist - m[i].dist - MARBLE_D;
       }
-      m[m.length - 1].dist += step; // head rolls freely toward the hole
+      m[m.length - 1].dist += step - (m[m.length - 1].rb || 0) * dt; // head rolls
       for (i = m.length - 2; i >= 0; i--) {
         var gb = gapBefore[i];
-        var nd = m[i].dist + step + (gb > GAP_EPS ? roll : 0);
+        var nd = m[i].dist + step + (gb > GAP_EPS ? roll : 0) - (m[i].rb || 0) * dt;
         var maxD = m[i + 1].dist - MARBLE_D;
         m[i].dist = nd < maxD ? nd : maxD;
         var gapAfter = m[i + 1].dist - m[i].dist - MARBLE_D;
@@ -391,6 +401,19 @@
         if (gb > GAP_EPS && gapAfter <= GAP_EPS) {
           closed.push(m[i], m[i + 1]);
         }
+      }
+    }
+
+    // Visual pushback from recent insertions settles toward zero, and any
+    // recoil from recent pops bleeds off so the chain rolls on again.
+    for (i = 0; i < m.length; i++) {
+      if (m[i].pl > 0) {
+        m[i].pl -= (PUSH_BASE + m[i].pl * PUSH_SLOPE) * dt;
+        if (m[i].pl < 0) m[i].pl = 0;
+      }
+      if (m[i].rb > 0) {
+        m[i].rb -= RECOIL_DECAY * dt;
+        if (m[i].rb < 0) m[i].rb = 0;
       }
     }
 
@@ -456,16 +479,24 @@
     if (proj > this.path.length) proj = this.path.length;
     var idx = 0;
     while (idx < arr.length && arr[idx].dist <= proj) idx++;
-    var nm = { color: pr.color, dist: proj };
+    var nm = { color: pr.color, dist: proj, pl: 0, rb: 0 };
     arr.splice(idx, 0, nm);
-    // Clamp the newcomer against the marble ahead of it...
+    // Clamp the newcomer against the marble ahead of it. Any clamp distance
+    // becomes visual lag so it slides from the impact point into its slot.
     if (idx < arr.length - 1) {
-      nm.dist = Math.min(nm.dist, arr[idx + 1].dist - MARBLE_D);
+      var clamped = Math.min(nm.dist, arr[idx + 1].dist - MARBLE_D);
+      nm.pl = nm.dist - clamped;
+      nm.dist = clamped;
     }
     // ...and push the tail-side marbles back if it landed on top of them.
+    // The push is recorded as visual lag (`pl`) so the renderer slides the
+    // whole tail back into place instead of teleporting it in one frame.
     for (var k = idx - 1; k >= 0; k--) {
       var maxD = arr[k + 1].dist - MARBLE_D;
-      if (arr[k].dist > maxD) arr[k].dist = maxD;
+      if (arr[k].dist > maxD) {
+        arr[k].pl = (arr[k].pl || 0) + (arr[k].dist - maxD);
+        arr[k].dist = maxD;
+      }
     }
     this.stats.hits++;
     var pt = this.path.pointAt(nm.dist);
@@ -498,6 +529,11 @@
     if (comboLevel > this.stats.bestCombo) this.stats.bestCombo = comboLevel;
     this.stats.matches++;
     arr.splice(run.start, count);
+    // The gap opens behind the front segment: give it a little backward
+    // recoil so the pop lands as a physical shudder, not a non-event.
+    for (i = run.start; i < arr.length; i++) {
+      if ((arr[i].rb || 0) < RECOIL_V) arr[i].rb = RECOIL_V;
+    }
     this.emit({
       type: 'match',
       x: sx / count, y: sy / count,

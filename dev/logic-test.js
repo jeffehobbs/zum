@@ -167,6 +167,50 @@ for (let s = 1; s <= 10; s++) {
   }
 }
 
+// --- insertion pushback animates instead of teleporting the tail ---
+{
+  const ei = new ZumaEngine({ seed: 7 });
+  ei.start(1);
+  const before = ei.marbles.slice(); // stable object references
+  const oldDist = new Map(before.map(m => [m, m.dist]));
+  const hit = ei.path.pointAt(ei.marbles[Math.floor(before.length / 2)].dist);
+  ei.insertMarble({ x: hit.x, y: hit.y, color: 3 }, Math.floor(before.length / 2));
+  const pushed = ei.marbles.filter(m => m.pl > 0 && oldDist.has(m));
+  ok(pushed.length > 0, 'insertion into a contiguous chain records visual pushback');
+  let teleported = false, visualStart = true;
+  for (const m of pushed) {
+    if (m.dist >= oldDist.get(m) - 20) teleported = true;
+    if (Math.abs(m.dist + m.pl - oldDist.get(m)) > 1.5) visualStart = false;
+  }
+  ok(!teleported, 'pushback applies to logical dist immediately');
+  ok(visualStart, 'pushed marbles visually start where they were drawn');
+  const distsAfter = ei.marbles.map(m => m.dist);
+  for (let f = 0; f < 30; f++) ei.update(1 / 60);
+  ok(ei.marbles.every(m => m.pl === 0), 'pushback lag settles to zero');
+  ok(ei.marbles.every((m, i) => m.dist >= distsAfter[i] - 0.001),
+    'settling never moves marbles backward in logic');
+}
+
+// --- a pop makes the segment ahead of the gap recoil backward ---
+{
+  const er2 = new ZumaEngine({ seed: 5 });
+  er2.marbles = [
+    { color: 0, dist: 240 }, { color: 1, dist: 270 }, { color: 1, dist: 300 },
+    { color: 2, dist: 330 }, { color: 2, dist: 360 },
+    { color: 1, dist: 390 }, { color: 1, dist: 420 }, { color: 0, dist: 450 }
+  ];
+  const midr = er2.path.pointAt(345);
+  er2.insertMarble({ x: midr.x, y: midr.y, color: 2 }, 3); // pops the 2-run
+  const headBefore = er2.marbles[er2.marbles.length - 1].dist;
+  ok(er2.marbles.some(m => m.rb > 0), 'pop hands the front segment a recoil');
+  for (let t = 0; t < 9; t++) er2.update(1 / 60); // 0.15s of recoil
+  const headNow = er2.marbles[er2.marbles.length - 1].dist;
+  ok(headNow < headBefore - 4,
+    'head rolled backward after the pop (' + headBefore + ' -> ' + headNow + ')');
+  for (let t = 0; t < 60; t++) er2.update(1 / 60);
+  ok(er2.marbles.every(m => !m.rb), 'recoil decays back to zero');
+}
+
 // --- clearing the board wins the level ---
 const e6 = new ZumaEngine({ seed: 5 });
 e6.marbles = [
