@@ -121,7 +121,9 @@ e4.insertMarble({ x: mid.x, y: mid.y, color: 2 }, 2);
 ok(e4.marbles.length === 3, 'run of 3 removed (5+1-3=3 left), got ' + e4.marbles.length);
 ok(e4.score >= 90, 'match scored at least 90, got ' + e4.score);
 
-// --- cascade: closing the gap forms a new run -> combo x2 ---
+// --- cascade: the gap must PHYSICALLY close before the new run pops ---
+// Regression for "a different-colored set clears simultaneously": a pop
+// must never detonate a same-colored run across an open gap.
 const e5 = new ZumaEngine({ seed: 5 });
 e5.marbles = [
   { color: 0, dist: 240 }, { color: 1, dist: 270 }, { color: 1, dist: 300 },
@@ -130,10 +132,40 @@ e5.marbles = [
 ];
 const mid5 = e5.path.pointAt(345);
 e5.insertMarble({ x: mid5.x, y: mid5.y, color: 2 }, 3);
-// expected: 2-run pops (3 marbles, combo 1 = 90), then 1-run of 4 pops (combo 2 = 240)
+// The 2-run pops at once (combo 1 = 90)...
+ok(e5.score === 90, 'insertion pop scored 90, got ' + e5.score);
+ok(e5.marbles.filter(m => m.color === 1).length === 4,
+  'the 1-run across the still-open gap has NOT popped yet');
+// ...and it must stay popped-free while the gap is still wide open: a 90px
+// gap needs ~0.65s to close, so 6 frames (0.1s) in, nothing may have fired.
+// (Guards against phantom gap-close detection on contiguous seams.)
+for (let t = 0; t < 6; t++) e5.update(1 / 60);
+ok(e5.score === 90, 'no cascade while the gap is still open, got ' + e5.score);
+// ...once the 60px gap rolls closed (~2.3s at level-1 speed) it cascades
+// as combo 2: 4 marbles x 30 x 2 = 240.
+for (let t = 0; t < 300; t++) e5.update(1 / 60);
 ok(e5.marbles.length === 2, 'cascade leaves only the two 0s, got ' + e5.marbles.length);
 ok(e5.score === 90 + 240, 'cascade scored 90 + 240, got ' + e5.score);
 ok(e5.stats.bestCombo === 2, 'best combo recorded as 2');
+// Roll the chain fully together (the two lone 0s are 210px apart, ~8s at
+// level-1 speed): the reaction must end, and a run of only two must not pop.
+for (let t = 0; t < 900; t++) e5.update(1 / 60);
+ok(e5.chainReaction === 0, 'chain reaction resets once the chain rolls together');
+ok(e5.marbles.length === 2 && e5.score === 330,
+  'no runaway pops after the reaction ends');
+
+// --- levels never start with a pre-made run of 3+ ---
+for (let s = 1; s <= 10; s++) {
+  for (let lv = 1; lv <= 8; lv++) {
+    const eg = new ZumaEngine({ seed: s * 97 + lv });
+    let bad = -1;
+    for (let i = 1; i + 1 < eg.marbles.length; i++) {
+      if (eg.marbles[i - 1].color === eg.marbles[i].color &&
+          eg.marbles[i].color === eg.marbles[i + 1].color) { bad = i; break; }
+    }
+    ok(bad < 0, `seed ${s} level ${lv}: no pre-made run of 3+ at start`);
+  }
+}
 
 // --- clearing the board wins the level ---
 const e6 = new ZumaEngine({ seed: 5 });

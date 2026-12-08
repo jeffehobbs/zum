@@ -4,9 +4,11 @@
  *
  * A chain of colored marbles rolls along a smooth path toward a hole.
  * The player aims a shooter and fires marbles that stick into the chain;
- * runs of 3+ same-colored marbles pop, and cascades (the chain closing up
- * to form new runs) score combo multipliers. Clear the whole chain to
- * finish the level; let the head marble reach the hole and it's game over.
+ * runs of 3+ same-colored marbles pop, and cascades score combo
+ * multipliers: a pop leaves a gap, the chain slides together to close it,
+ * and a run formed where the marbles physically touch pops as the next
+ * combo step. Clear the whole chain to finish the level; let the head
+ * marble reach the hole and it's game over.
  *
  * Coordinates are in a fixed 480x800 logical space; the renderer scales.
  */
@@ -22,6 +24,8 @@
   var FIRE_COOLDOWN = 0.22;      // s between shots
   var MAX_SHOTS = 2;             // max projectiles in flight
   var HIT_DIST_SQ = (MARBLE_D * 0.92) * (MARBLE_D * 0.92);
+  var GAP_EPS = 0.001;           // arc-length slack for "marbles touching"
+  var CATCH_UP = 140;            // px/s extra speed closing a gap ahead
 
   // Bright arcade palette, ordered so early levels use the most distinct hues.
   var COLORS = [
@@ -239,15 +243,26 @@
 
   // Initial chain: random runs of 1-3 same-colored marbles, tail first.
   function genChain(rng, count, colorCount) {
-    var chain = [];
+    var chain = [], i, k;
     while (chain.length < count) {
       var runLen = 1 + Math.floor(rng() * 3);
       var color = Math.floor(rng() * colorCount);
-      if (chain.length && color === chain[chain.length - 1].color && rng() < 0.7) {
+      // Never let two runs of the same color touch at a seam: the board must
+      // not start with a pre-made match hiding in plain sight.
+      if (chain.length && color === chain[chain.length - 1].color) {
         color = (color + 1 + Math.floor(rng() * (colorCount - 1))) % colorCount;
       }
-      for (var k = 0; k < runLen && chain.length < count; k++) {
+      for (k = 0; k < runLen && chain.length < count; k++) {
         chain.push({ color: color, dist: chain.length * MARBLE_D });
+      }
+    }
+    // A single run of 3 would also sit on the board as a pre-made match;
+    // break it up by recoloring the middle marble of every such run. Its
+    // new neighbors are all the old color, so this cannot create a new run.
+    for (i = 1; i < chain.length - 1; i++) {
+      if (chain[i - 1].color === chain[i].color &&
+          chain[i].color === chain[i + 1].color) {
+        chain[i].color = (chain[i].color + 1) % colorCount;
       }
     }
     return chain;
@@ -288,6 +303,7 @@
     this.cooldown = 0;
     this.state = 'playing'; // 'playing' | 'clear' | 'over'
     this.combo = 0;
+    this.chainReaction = 0; // combo level of the in-progress chain reaction
     this.queue = { current: this.pickColor(), next: this.pickColor() };
     this.stats = { shots: 0, hits: 0, matches: 0, bestCombo: 0 };
     this.time = 0;
@@ -347,17 +363,52 @@
     if (this.state !== 'playing') return;
 
     // Advance the chain: everyone rolls forward, clamped so marbles never
-    // overlap. Gaps left by pops close automatically at chain speed.
+    // overlap. A pop leaves a gap; marbles with an open gap ahead roll
+    // forward faster (CATCH_UP) so the gap visibly closes, like the chain
+    // sliding together in the real game. While doing so, note every seam
+    // that goes from open to touching — those are the only places a
+    // cascade can start.
     var m = this.marbles, i;
     var step = this.cfg.speed * dt;
+    var roll = CATCH_UP * dt;
+    var closed = [];           // pairs of marbles [a, b] that just touched
+    var contiguous = true;
     if (m.length) {
+      // Snapshot the gaps BEFORE anything moves: measuring afterwards would
+      // see the head's fresh step as a phantom gap on every seam.
+      var gapBefore = [];
+      for (i = 0; i < m.length - 1; i++) {
+        gapBefore[i] = m[i + 1].dist - m[i].dist - MARBLE_D;
+      }
       m[m.length - 1].dist += step; // head rolls freely toward the hole
       for (i = m.length - 2; i >= 0; i--) {
-        var nd = m[i].dist + step;
+        var gb = gapBefore[i];
+        var nd = m[i].dist + step + (gb > GAP_EPS ? roll : 0);
         var maxD = m[i + 1].dist - MARBLE_D;
         m[i].dist = nd < maxD ? nd : maxD;
+        var gapAfter = m[i + 1].dist - m[i].dist - MARBLE_D;
+        if (gapAfter > GAP_EPS) contiguous = false;
+        if (gb > GAP_EPS && gapAfter <= GAP_EPS) {
+          closed.push(m[i], m[i + 1]);
+        }
       }
     }
+
+    // Cascades: a run of 3+ formed where marbles physically touch pops now,
+    // as the next combo step of the reaction (or a fresh combo of its own).
+    for (i = 0; i < closed.length; i += 2) {
+      var a = closed[i], b = closed[i + 1];
+      if (a.color !== b.color) continue;
+      var ia = m.indexOf(a); // a previous pop may have removed or shifted it
+      if (ia < 0 || m[ia + 1] !== b) continue;
+      var r = this.runAt(ia);
+      if (r.end - r.start + 1 < 3) continue;
+      var lvl = this.chainReaction >= 1 ? this.chainReaction + 1 : 1;
+      this.chainReaction = lvl;
+      this.removeRun(r, lvl);
+    }
+    // Chain fully rolled together: any reaction is over.
+    if (contiguous) this.chainReaction = 0;
 
     // Head reached the hole -> game over.
     if (m.length && m[m.length - 1].dist >= this.path.length - 4) {
@@ -431,15 +482,6 @@
     return { start: s, end: e, color: c };
   };
 
-  // Run spanning the junction between indices j and j+1 (same color).
-  ZumaEngine.prototype.runAcross = function (j) {
-    var arr = this.marbles, c = arr[j].color;
-    var s = j, e = j + 1;
-    while (s > 0 && arr[s - 1].color === c) s--;
-    while (e < arr.length - 1 && arr[e + 1].color === c) e++;
-    return { start: s, end: e, color: c };
-  };
-
   ZumaEngine.prototype.removeRun = function (run, comboLevel) {
     var arr = this.marbles, i;
     var positions = [];
@@ -474,33 +516,20 @@
         score: this.score, stats: this.stats
       });
     }
-    return run.start; // junction index for cascade checks
   };
 
-  // Pop runs of 3+, then cascade: when the chain closes up and the marbles
-  // on either side of the gap match, that run pops too (combo++ per step).
+  // A shot that completes a run of 3+ pops right away (combo 1). Cascades
+  // are deliberately NOT resolved here: the pop leaves a gap, and update()
+  // checks each seam as the chain physically rolls closed over the next
+  // moments — so a new run only pops once its marbles have actually touched.
   ZumaEngine.prototype.resolveMatches = function (idx) {
     var arr = this.marbles;
     if (!arr.length) return;
     if (idx >= arr.length) idx = arr.length - 1;
     var run = this.runAt(idx);
     if (run.end - run.start + 1 < 3) return;
-    var combo = 1;
-    var junction = this.removeRun(run, combo);
-    // Cascade loop.
-    while (this.marbles.length) {
-      var a = this.marbles[junction - 1];
-      var b = this.marbles[junction];
-      if (a && b && a.color === b.color) {
-        var r2 = this.runAcross(junction - 1);
-        if (r2.end - r2.start + 1 >= 3) {
-          combo++;
-          junction = this.removeRun(r2, combo);
-          continue;
-        }
-      }
-      break;
-    }
+    this.chainReaction = 1;
+    this.removeRun(run, 1);
   };
 
   ZumaEngine.MARBLE_D = MARBLE_D;
