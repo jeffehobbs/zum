@@ -211,6 +211,40 @@ for (let s = 1; s <= 10; s++) {
   ok(er2.marbles.every(m => !m.rb), 'recoil decays back to zero');
 }
 
+// --- level-end distance bonus: farther last ball = bigger payout ---
+{
+  const eFar = new ZumaEngine({ seed: 21 });
+  eFar.start(1);
+  const L = eFar.path.length;
+  eFar.marbles = [
+    { color: 0, dist: 300, pl: 0, rb: 0 },
+    { color: 0, dist: 330, pl: 0, rb: 0 }
+  ];
+  const pf = eFar.path.pointAt(315);
+  eFar.insertMarble({ x: pf.x, y: pf.y, color: 0 }, 0);
+  const evF = eFar.drainEvents().find(ev => ev.type === 'clear');
+  const gapF = L - 330;
+  ok(!!evF, 'clearing the board emits a clear event');
+  ok(evF && evF.distBonus === Math.round(gapF / 2),
+    `far last ball pays the distance bonus (${evF && evF.distBonus} for ${gapF}px to the hole)`);
+  ok(evF && evF.score === 90 + 600 + Math.round(gapF / 2),
+    'far clear score = pop + level bonus + distance bonus');
+
+  const eNear = new ZumaEngine({ seed: 21 });
+  eNear.start(1);
+  eNear.marbles = [
+    { color: 0, dist: L - 120, pl: 0, rb: 0 },
+    { color: 0, dist: L - 90, pl: 0, rb: 0 }
+  ];
+  const pn = eNear.path.pointAt(L - 105);
+  eNear.insertMarble({ x: pn.x, y: pn.y, color: 0 }, 0);
+  const evN = eNear.drainEvents().find(ev => ev.type === 'clear');
+  ok(evN && evN.distBonus === 45,
+    `ball popped at the hole pays almost nothing (${evN && evN.distBonus})`);
+  ok(evF && evN && evF.distBonus > evN.distBonus * 10,
+    'distance bonus scales with how far the last ball stood from the hole');
+}
+
 // --- clearing the board wins the level ---
 const e6 = new ZumaEngine({ seed: 5 });
 e6.marbles = [
@@ -219,7 +253,8 @@ e6.marbles = [
 const mid6 = e6.path.pointAt(315);
 e6.insertMarble({ x: mid6.x, y: mid6.y, color: 0 }, 1);
 ok(e6.state === 'clear', 'board cleared -> state clear');
-ok(e6.score === 90 + 600, 'clear bonus applied, got ' + e6.score);
+ok(e6.score === 90 + 600 + Math.round((e6.path.length - 330) / 2),
+  'clear bonus + distance bonus applied, got ' + e6.score);
 const clearEv = e6.drainEvents().find(ev => ev.type === 'clear');
 ok(!!clearEv && clearEv.bonus === 500 + e6.level * 100, 'clear event carries bonus');
 

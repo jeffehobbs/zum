@@ -24,6 +24,9 @@ the same shape as [peg](https://github.com/jeffehobbs/peg) and
 - Clear the board to advance. Levels cycle through four board layouts —
   **spiral**, **serpent**, **coil** and **zigzag** — each with its own theme
   (jungle, sunset, ocean, ember), faster chains, more orbs and more colors.
+- Clearing the board pays a level bonus plus a **distance bonus**: the
+  farther the last orb you pop sits from the hole, the bigger the payout —
+  half the remaining track distance, just like the original Zuma.
 - Let the head of the chain reach the hole and it's game over.
 
 ## Features

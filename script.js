@@ -696,7 +696,14 @@
       } else if (ev.type === 'clear') {
         saveBest();
         audio.clear();
-        banner = { text: 'LEVEL CLEAR!', sub: '+' + ev.bonus + ' BONUS', life: 1.6 };
+        // Capture now: `ev` is loop-scoped and the overlay closes over it.
+        var clearBonus = ev.bonus;
+        var distBonus = ev.distBonus || 0;
+        banner = {
+          text: 'LEVEL CLEAR!',
+          sub: '+' + (clearBonus + distBonus) + ' BONUS',
+          life: 1.6
+        };
         shake = 8;
         vibrate([30, 40, 30, 40, 60]);
         var token = ++overlayToken;
@@ -714,7 +721,9 @@
             'SCORE ' + engine.score + ' &nbsp;·&nbsp; BEST COMBO x' +
             engine.stats.bestCombo + '<br>SHOTS ' + engine.stats.shots +
             ' &nbsp;·&nbsp; ACCURACY ' +
-            (engine.stats.shots ? Math.round(100 * engine.stats.hits / engine.stats.shots) : 0) + '%';
+            (engine.stats.shots ? Math.round(100 * engine.stats.hits / engine.stats.shots) : 0) +
+            '%' + '<br>LEVEL BONUS +' + clearBonus +
+            ' &nbsp;·&nbsp; DISTANCE BONUS +' + distBonus;
           show(overlayClear);
           screen = 'clear';
         }, 1500);

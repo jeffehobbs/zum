@@ -528,6 +528,9 @@
     this.combo = comboLevel;
     if (comboLevel > this.stats.bestCombo) this.stats.bestCombo = comboLevel;
     this.stats.matches++;
+    // Head-most marble of the run: its distance to the hole decides the
+    // level-end distance bonus when this pop empties the board.
+    var lastDist = arr[run.end].dist;
     arr.splice(run.start, count);
     // The gap opens behind the front segment: give it a little backward
     // recoil so the pop lands as a physical shudder, not a non-event.
@@ -546,9 +549,14 @@
     if (!arr.length) {
       this.state = 'clear';
       var bonus = 500 + this.level * 100;
-      this.score += bonus;
+      // Distance bonus, like the real Zuma: the farther the last ball stood
+      // from the hole when it popped, the bigger the level-end payout.
+      var gap = Math.max(0, this.path.length - lastDist);
+      var distBonus = Math.round(gap / 2);
+      this.score += bonus + distBonus;
       this.emit({
         type: 'clear', level: this.level, bonus: bonus,
+        distBonus: distBonus, gap: gap,
         score: this.score, stats: this.stats
       });
     }
