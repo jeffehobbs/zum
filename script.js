@@ -743,6 +743,7 @@
             engine.stats.bestCombo;
           show(overlayOver);
           screen = 'over';
+          if (window.HighScores) HighScores.check('zum', engine.score);
         }, 1200);
       }
     }
