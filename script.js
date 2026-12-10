@@ -500,6 +500,7 @@
   }
 
   function vibrate(ms) {
+    if (demoActive) return; // attract mode stays inert (also avoids pre-gesture vibrate blocks)
     try { if (navigator.vibrate) navigator.vibrate(ms); } catch (err) { /* no-op */ }
   }
 
@@ -694,6 +695,13 @@
       } else if (ev.type === 'swap') {
         audio.swap();
       } else if (ev.type === 'clear') {
+        if (demoActive) {
+          // attract demo: roll on to the next level (restart from 1 once the
+          // chain gets fast); no overlay, sfx, fireworks or best-score writes
+          if (engine.level < 4) engine.nextLevel();
+          else demoRestart();
+          continue;
+        }
         saveBest();
         audio.clear();
         // Capture now: `ev` is loop-scoped and the overlay closes over it.
@@ -728,6 +736,11 @@
           screen = 'clear';
         }, 1500);
       } else if (ev.type === 'over') {
+        if (demoActive) {
+          // attract demo: silent restart — no game-over flow at all
+          demoRestart();
+          continue;
+        }
         saveBest();
         audio.over();
         audio.stopMusic();
@@ -749,8 +762,107 @@
     }
   }
 
+  // ------------------------------------------------------------- attract ---
+  // Self-playing demo behind the title screen + the high-score carousel.
+  // Runs as a normal 'playing' session with #overlay-title left visible
+  // (body.attract makes it translucent); every game-over/clear side effect
+  // is suppressed while demoActive is set.
+  var demoActive = false;
+  var offAttract = null;
+  var demoFireT = 0;
+
+  function demoRestart() {
+    overlayToken++; // cancel any scheduled overlay timers
+    engine = new ZumaEngine({ seed: (Date.now() % 100000) + 1 });
+    shownScore = 0;
+    particles.length = 0;
+    floaters.length = 0;
+    screen = 'playing';
+  }
+
+  function demoThink(dt) {
+    try {
+      if (!demoActive || screen !== 'playing') return;
+      if (engine.state !== 'playing') return;
+      demoFireT -= dt;
+      if (demoFireT > 0) return;
+      if (engine.cooldown > 0 || engine.projectiles.length >= 2) return;
+
+      var ms = engine.marbles;
+      if (!ms.length) return;
+
+      // Same-colored marble closest to the hole: most urgent, and near-head
+      // matches pop fastest through cascades.
+      function nearestOf(color) {
+        var bestM = null;
+        for (var i = 0; i < ms.length; i++) {
+          if (ms[i].color !== color) continue;
+          if (!bestM || ms[i].dist > bestM.dist) bestM = ms[i];
+        }
+        return bestM;
+      }
+
+      var target = nearestOf(engine.queue.current);
+      if (!target) {
+        // Current color is not on the board: swap to the next orb if that
+        // one is, otherwise slow the chain with a head shot.
+        if (nearestOf(engine.queue.next)) {
+          engine.swap();
+          demoFireT = 0.4 + Math.random() * 0.3;
+          return;
+        }
+        target = ms[ms.length - 1]; // head
+      }
+
+      var p = engine.path.pointAt(target.dist);
+      engine.aimAt(p.x, p.y);
+      engine.fire();
+      demoFireT = 0.28 + Math.random() * 0.4; // human-ish rhythm
+    } catch (e) {
+      /* the demo must never break the page */
+    }
+  }
+
+  function startAttract() {
+    if (demoActive || !window.HighScores) return;
+    demoActive = true;
+    document.body.classList.add('attract');
+    screen = 'playing'; // engine runs behind the (translucent) title overlay
+    HighScores.attract('zum', {
+      rules: [
+        'DRAG to aim · RELEASE to fire',
+        'Match 3 or more same-colored orbs to pop them',
+        'Cascades score COMBO multipliers',
+        'Never let the chain reach the hole!',
+        'Tap the NEXT orb (or press S) to swap colors',
+      ],
+      tagline: 'ARCADE MARBLE BLASTER',
+      prompt: 'INSERT COIN',
+    });
+    offAttract = HighScores.onFirstInput(endAttract);
+  }
+
+  function endAttract() {
+    if (!demoActive) return;
+    demoActive = false;
+    document.body.classList.remove('attract');
+    HighScores.attractStop();
+    if (offAttract) { offAttract(); offAttract = null; }
+    overlayToken++; // cancel any scheduled overlay timers
+    engine = new ZumaEngine({ seed: (Date.now() % 100000) + 1 });
+    shownScore = 0;
+    particles.length = 0;
+    floaters.length = 0;
+    screen = 'title';
+    hide(overlayClear); hide(overlayOver); hide(overlayPause);
+    show(overlayTitle);
+    revealTitle(); // land on the INSERT COIN state, like a tap would
+    lastTime = performance.now();
+  }
+
   // --------------------------------------------------------------- pause ---
   function setPaused(p) {
+    if (demoActive) return; // attract demo never pauses (and never shows the pause screen)
     if (p === paused) return;
     paused = p;
     if (paused) {
@@ -776,7 +888,7 @@
     shownScore += (engine.score - shownScore) * Math.min(1, dt * 10);
     if (Math.abs(engine.score - shownScore) < 1) shownScore = engine.score;
     hudScore.textContent = Math.round(shownScore);
-    hudBest.textContent = Math.max(best, engine.score);
+    hudBest.textContent = demoActive ? best : Math.max(best, engine.score);
     hudLevel.textContent = engine.level;
     hudChain.textContent = engine.remaining();
   }
@@ -794,6 +906,7 @@
 
     applyHeldKeys(dt);
     if (screen === 'playing') {
+      if (demoActive) demoThink(dt);
       engine.update(dt);
       handleEvents();
       audio.setDanger(engine.danger); // music quickens near the hole
@@ -823,6 +936,7 @@
   buildDeco();
   resize();
   requestAnimationFrame(frame);
+  startAttract();
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
