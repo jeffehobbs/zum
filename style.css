@@ -19,6 +19,7 @@ html, body {
   height: 100%;
   margin: 0;
   padding: 0;
+  touch-action: manipulation; /* no double-tap zoom; pinch still allowed */
   overflow: hidden;
   overscroll-behavior: none;
   background: var(--bg0);
