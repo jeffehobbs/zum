@@ -763,12 +763,13 @@
   }
 
   // ------------------------------------------------------------- attract ---
-  // Self-playing demo behind the title screen + the high-score carousel.
-  // Runs as a normal 'playing' session with #overlay-title left visible
-  // (body.attract makes it translucent); every game-over/clear side effect
-  // is suppressed while demoActive is set.
+  // Sequential screens: title (own overlay) → scores → rules → demo, looping.
+  // During the 'demo' screen a fresh engine plays as a normal 'playing'
+  // session; every game-over/clear side effect is suppressed while
+  // demoActive is set.
   var demoActive = false;
   var offAttract = null;
+  var attractLive = false;
   var demoFireT = 0;
 
   function demoRestart() {
@@ -823,11 +824,38 @@
     }
   }
 
-  function startAttract() {
-    if (demoActive || !window.HighScores) return;
+  function demoStart() {
+    if (demoActive) return;
     demoActive = true;
-    document.body.classList.add('attract');
-    screen = 'playing'; // engine runs behind the (translucent) title overlay
+    demoRestart(); // fresh engine, screen = 'playing'
+    hide(overlayTitle);
+  }
+
+  // `reveal` is only true for the first input that ends attract — that gesture
+  // lands the player on the INSERT COIN state, like a tap would.
+  function demoStop(reveal) {
+    demoActive = false;
+    overlayToken++; // cancel any scheduled overlay timers
+    engine = new ZumaEngine({ seed: (Date.now() % 100000) + 1 });
+    shownScore = 0;
+    particles.length = 0;
+    floaters.length = 0;
+    screen = 'title';
+    hide(overlayClear); hide(overlayOver); hide(overlayPause);
+    show(overlayTitle);
+    if (reveal) revealTitle();
+    lastTime = performance.now();
+  }
+
+  function onAttractScreen(name) {
+    if (name === 'demo') demoStart();
+    else if (name === 'title') demoStop(false);
+    // scores/rules: the opaque component screen covers the game; demo already stopped
+  }
+
+  function startAttract() {
+    if (attractLive || !window.HighScores) return;
+    attractLive = true;
     HighScores.attract('zum', {
       rules: [
         'DRAG to aim · RELEASE to fire',
@@ -838,26 +866,18 @@
       ],
       tagline: 'ARCADE MARBLE BLASTER',
       prompt: 'INSERT COIN',
+      ownTitle: true,
+      onScreen: onAttractScreen,
     });
     offAttract = HighScores.onFirstInput(endAttract);
   }
 
   function endAttract() {
-    if (!demoActive) return;
-    demoActive = false;
-    document.body.classList.remove('attract');
+    if (!attractLive) return;
+    attractLive = false;
     HighScores.attractStop();
     if (offAttract) { offAttract(); offAttract = null; }
-    overlayToken++; // cancel any scheduled overlay timers
-    engine = new ZumaEngine({ seed: (Date.now() % 100000) + 1 });
-    shownScore = 0;
-    particles.length = 0;
-    floaters.length = 0;
-    screen = 'title';
-    hide(overlayClear); hide(overlayOver); hide(overlayPause);
-    show(overlayTitle);
-    revealTitle(); // land on the INSERT COIN state, like a tap would
-    lastTime = performance.now();
+    demoStop(true);
   }
 
   // --------------------------------------------------------------- pause ---
